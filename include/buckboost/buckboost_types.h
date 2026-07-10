@@ -85,13 +85,11 @@
  * 标幺 PI 控制器类型 (PI_PU_T)
  * ======================================================================== */
 
-/* PI_PU 输入 */
 typedef struct {
     int16_t i16_ref;        /* 参考值（Q12 标幺） */
     int16_t i16_fdb;        /* 反馈值（Q12 标幺） */
 } PI_PU_INPUT_T;
 
-/* PI_PU 中间状态 */
 typedef struct {
     int16_t i16_e;          /* 误差 = ref - fdb */
     int16_t i16_up;         /* 比例项 = kp * e */
@@ -100,12 +98,10 @@ typedef struct {
     int16_t i16_saterr;     /* 饱和误差 = out - uprsat */
 } PI_PU_INTER_T;
 
-/* PI_PU 输出 */
 typedef struct {
     int16_t i16_out;        /* 饱和后输出（Q12 标幺） */
 } PI_PU_OUTPUT_T;
 
-/* PI_PU 配置 */
 typedef struct {
     int16_t i16_kp;         /* 比例增益（Q12） */
     int16_t i16_ki;         /* 积分增益 = Ki*ts（Q12） */
@@ -114,7 +110,6 @@ typedef struct {
     int16_t i16_out_min;    /* 输出下限（Q12） */
 } PI_PU_CONFIG_T;
 
-/* PI_PU 对象 */
 typedef struct {
     PI_PU_INPUT_T  input;
     PI_PU_INTER_T  inter;
@@ -126,7 +121,6 @@ typedef struct {
  * 电流环控制器类型 (BUCKBOOST_CURR_CTRL_T)
  * ======================================================================== */
 
-/* 电流环输入 */
 typedef struct {
     int16_t i16_vin_pu;     /* 输入电压（Q12 标幺） */
     int16_t i16_vo_pu;      /* 输出电压（Q12 标幺） */
@@ -134,22 +128,19 @@ typedef struct {
     int16_t i16_iref_pu;    /* 电流参考（Q12 标幺，由电压环写入） */
 } BUCKBOOST_CURR_CTRL_INPUT_T;
 
-/* 电流环中间状态 */
 typedef struct {
     PI_PU_T pi;                 /* 内部 PI 控制器 */
-    int16_t i16_iref_prev;      /* 上一周期 iref（Q12，用于 dIref/dt） */
+    int16_t i16_iref_prev;      /* 上一周期 iref（Q12） */
     int16_t i16_dIref;          /* 微分项 = iref - iref_prev（Q12） */
-    int16_t i16_vpwm_pu;        /* PWM 电压指令（Q12 标幺，限幅后） */
+    int16_t i16_vpwm_pu;        /* PWM 电压指令（Q12 标幺） */
 } BUCKBOOST_CURR_CTRL_INTER_T;
 
-/* 电流环输出 */
 typedef struct {
-    uint16_t ui16_duty;         /* 占空比（Q12 无符号，[0,4096]→[0,1]） */
-    int16_t  i16_vpwm_pu;       /* PWM 电压指令（Q12 标幺，调试用） */
-    uint16_t ui16_vin_fault;    /* Vin 异常标志：0=正常, 1=过低 */
+    uint16_t ui16_duty;         /* 占空比（Q12 无符号） */
+    int16_t  i16_vpwm_pu;       /* PWM 电压指令（Q12 标幺） */
+    uint16_t ui16_vin_fault;    /* Vin 异常标志 */
 } BUCKBOOST_CURR_CTRL_OUTPUT_T;
 
-/* 电流环配置 */
 typedef struct {
     PI_PU_CONFIG_T pi_cfg;      /* PI 参数 */
     int16_t  i16_l_pu;          /* 标幺电感（Q12） */
@@ -159,7 +150,6 @@ typedef struct {
     uint16_t ui16_duty_min;     /* 占空比下限（Q12 无符号） */
 } BUCKBOOST_CURR_CTRL_CONFIG_T;
 
-/* 电流环对象 */
 typedef struct {
     BUCKBOOST_CURR_CTRL_INPUT_T  input;
     BUCKBOOST_CURR_CTRL_INTER_T  inter;
@@ -171,7 +161,6 @@ typedef struct {
  * 电压环控制器类型 (VOLT_CTRL_T)
  * ======================================================================== */
 
-/* 电压环输入 */
 typedef struct {
     int16_t i16_vref_pu;    /* 输出电压参考（Q12 标幺） */
     int16_t i16_vo_pu;      /* 输出电压反馈（Q12 标幺） */
@@ -180,22 +169,19 @@ typedef struct {
     int16_t i16_il_pu;      /* 电感电流反馈（Q12 标幺，透传给电流环） */
 } VOLT_CTRL_INPUT_T;
 
-/* 电压环中间状态 */
 typedef struct {
     PI_PU_T pi;                     /* 内部 PI 控制器 */
-    int16_t i16_iref_pu;            /* 电流参考 = pi.out + iload（Q12） */
+    int16_t i16_iref_pu;            /* 电流参考（Q12） */
     BUCKBOOST_CURR_CTRL_T curr_ctrl;/* 内嵌电流环 */
 } VOLT_CTRL_INTER_T;
 
-/* 电压环输出 */
 typedef struct {
     uint16_t ui16_duty;         /* 占空比（Q12 无符号） */
-    int16_t  i16_iref_pu;       /* 电流参考（Q12，调试用） */
-    int16_t  i16_vpwm_pu;       /* PWM 电压指令（Q12，调试用） */
+    int16_t  i16_iref_pu;       /* 电流参考（Q12） */
+    int16_t  i16_vpwm_pu;       /* PWM 电压指令（Q12） */
     uint16_t ui16_vin_fault;    /* Vin 异常标志 */
 } VOLT_CTRL_OUTPUT_T;
 
-/* 电压环配置 */
 typedef struct {
     PI_PU_CONFIG_T pi_cfg;              /* 电压环 PI 参数 */
     int16_t  i16_iref_max;              /* 电流参考上限（Q12） */
@@ -203,7 +189,6 @@ typedef struct {
     BUCKBOOST_CURR_CTRL_CONFIG_T curr_cfg;  /* 电流环配置 */
 } VOLT_CTRL_CONFIG_T;
 
-/* 电压环对象 */
 typedef struct {
     VOLT_CTRL_INPUT_T  input;
     VOLT_CTRL_INTER_T  inter;
@@ -215,7 +200,6 @@ typedef struct {
  * 顶层编排类型 (BUCKBOOST_CTRL_T)
  * ======================================================================== */
 
-/* 顶层输入 */
 typedef struct {
     int16_t i16_vin_pu;     /* 输入电压（Q12 标幺） */
     int16_t i16_vo_pu;      /* 输出电压（Q12 标幺） */
@@ -224,25 +208,42 @@ typedef struct {
     int16_t i16_vref_pu;    /* 输出电压参考（Q12 标幺） */
 } BUCKBOOST_INPUT_T;
 
-/* 顶层中间状态 */
-typedef struct {
-    VOLT_CTRL_T volt_ctrl;  /* 内嵌电压环（含电流环） */
-} BUCKBOOST_INTER_T;
-
-/* 顶层输出 */
 typedef struct {
     uint16_t ui16_duty;         /* 占空比（Q12 无符号） */
-    int16_t  i16_iref_pu;       /* 电流参考（Q12，调试用） */
-    int16_t  i16_vpwm_pu;       /* PWM 电压指令（Q12，调试用） */
+    int16_t  i16_iref_pu;       /* 电流参考（Q12） */
+    int16_t  i16_vpwm_pu;       /* PWM 电压指令（Q12） */
     uint16_t ui16_vin_fault;    /* Vin 异常标志 */
 } BUCKBOOST_OUTPUT_T;
 
-/* 顶层配置 */
+/*
+ * 顶层配置：包含物理参数和 PI 自动计算所需的基值
+ * 调用方写入物理参数后，通过 BuckBoost_Ctrl_UpdateParam 自动计算 PI 参数
+ */
 typedef struct {
-    VOLT_CTRL_CONFIG_T volt_cfg;    /* 电压环配置（含电流环配置） */
+    /* 物理参数 */
+    float L_H;              /* 电感值 (H) */
+    float C_F;              /* 电容值 (F) */
+    float ts_s;             /* 采样周期 (s) */
+    float vbase;            /* 电压基值 (V) */
+    float ibase;            /* 电流基值 (A) */
+    float PM_deg;           /* 目标相位裕度 (°) */
+
+    /* 手动配置的非 PI 参数 */
+    int16_t  i16_kc;                /* 抗饱和增益（Q12，电流环和电压环共用） */
+    int16_t  i16_vout_max;          /* 电流环 Vpwm 输出上限（Q12） */
+    int16_t  i16_vout_min;          /* 电流环 Vpwm 输出下限（Q12） */
+    uint16_t ui16_duty_max;         /* 占空比上限（Q12 无符号） */
+    uint16_t ui16_duty_min;         /* 占空比下限（Q12 无符号） */
+    int16_t  i16_iref_max;          /* 电流参考上限（Q12） */
+    int16_t  i16_iref_min;          /* 电流参考下限（Q12） */
+    int16_t  i16_pi_out_max;        /* PI 输出上限（Q12） */
+    int16_t  i16_pi_out_min;        /* PI 输出下限（Q12） */
 } BUCKBOOST_CONFIG_T;
 
-/* 顶层对象 */
+typedef struct {
+    VOLT_CTRL_T volt_ctrl;      /* 内嵌电压环（含电流环） */
+} BUCKBOOST_INTER_T;
+
 typedef struct {
     BUCKBOOST_INPUT_T  input;
     BUCKBOOST_INTER_T  inter;
