@@ -162,6 +162,136 @@ void Module_Run(MODULE_T *p_module);
 
 **Run 函数签名只传对象指针，不传 input/output 参数。**
 
+### 2.5 模块嵌套（"继承"）
+
+低层模块作为高层模块 inter 的成员，形成层级包含关系。
+
+#### 嵌套层级图
+
+```
+BUCKBOOST_CTRL_T
+  └── inter.volt_ctrl : VOLT_CTRL_T
+        ├── inter.pi : PI_PU_T              ← 电压环自己的 PI
+        └── inter.curr_ctrl : BUCKBOOST_CURR_CTRL_T
+              └── inter.pi : PI_PU_T        ← 电流环自己的 PI
+```
+
+#### 嵌套定义示例
+
+```c
+/* 最底层：PI 控制器 */
+typedef struct {
+    PI_PU_INPUT_T  input;
+    PI_PU_INTER_T  inter;
+    PI_PU_OUTPUT_T output;
+    PI_PU_CONFIG_T config;
+} PI_PU_T;
+
+/* 中间层：电流环，inter 中嵌入 PI_PU_T */
+typedef struct {
+    BUCKBOOST_CURR_CTRL_INPUT_T  input;
+    BUCKBOOST_CURR_CTRL_INTER_T  inter;   /* 含 PI_PU_T pi */
+    BUCKBOOST_CURR_CTRL_OUTPUT_T output;
+    BUCKBOOST_CURR_CTRL_CONFIG_T config;
+} BUCKBOOST_CURR_CTRL_T;
+
+/* 中间层：电压环，inter 中嵌入 PI_PU_T + BUCKBOOST_CURR_CTRL_T */
+typedef struct {
+    VOLT_CTRL_INPUT_T  input;
+    VOLT_CTRL_INTER_T  inter;              /* 含 PI_PU_T pi + BUCKBOOST_CURR_CTRL_T curr_ctrl */
+    VOLT_CTRL_OUTPUT_T output;
+    VOLT_CTRL_CONFIG_T config;
+} VOLT_CTRL_T;
+
+/* 最高层：编排层，inter 中嵌入 VOLT_CTRL_T */
+typedef struct {
+    BUCKBOOST_INPUT_T  input;
+    BUCKBOOST_INTER_T  inter;              /* 含 VOLT_CTRL_T volt_ctrl */
+    BUCKBOOST_OUTPUT_T output;
+    BUCKBOOST_CONFIG_T config;
+} BUCKBOOST_CTRL_T;
+```
+
+#### 嵌套访问路径
+
+```c
+/* 访问电流环 PI 的积分项 */
+p_ctrl->inter.volt_ctrl.inter.curr_ctrl.inter.pi.inter.i16_ui
+
+/* 访问电流环的占空比输出 */
+p_ctrl->inter.volt_ctrl.inter.curr_ctrl.output.ui16_duty
+
+/* 访问电压环的电流参考 */
+p_ctrl->inter.volt_ctrl.inter.i16_iref_pu
+```
+
+#### Init 调用链：自底向上
+
+```c
+/* 高层 Init 调用低层 Init */
+void BuckBoost_Ctrl_Init(BUCKBOOST_CTRL_T *p_ctrl)
+{
+    Volt_Ctrl_Init(&p_ctrl->inter.volt_ctrl);    /* 电压环 Init */
+    /* Volt_Ctrl_Init 内部会调用：
+     *   Pi_Pu_Init(&p_volt_ctrl->inter.pi);
+     *   BuckBoost_Curr_Ctrl_Init(&p_volt_ctrl->inter.curr_ctrl);
+     *     └── Pi_Pu_Init(&p_curr_ctrl->inter.pi);
+     */
+}
+```
+
+#### Run 调用链：自顶向下
+
+```c
+/* 高层 Run 调用低层 Run */
+void BuckBoost_Ctrl_Run(BUCKBOOST_CTRL_T *p_ctrl)
+{
+    Volt_Ctrl_Run(&p_ctrl->inter.volt_ctrl);
+    /* Volt_Ctrl_Run 内部会调用：
+     *   Pi_Pu_Calc(&p_volt_ctrl->inter.pi);         ← 电压环 PI
+     *   BuckBoost_Curr_Ctrl_Run(&p_volt_ctrl->inter.curr_ctrl);
+     *     └── Pi_Pu_Calc(&p_curr_ctrl->inter.pi);   ← 电流环 PI
+     */
+}
+```
+
+#### UpdateParam 配置同步：自顶向下逐层传递
+
+```c
+void BuckBoost_Ctrl_UpdateParam(BUCKBOOST_CTRL_T *p_ctrl)
+{
+    /* 1. 计算 PI 参数（从物理参数 L, C, ts, PM 推导 kp, ki） */
+    BUCK_CURR_PI_CALC(i16_curr_kp, i16_curr_ki, ...);
+    VOLT_PI_CALC(i16_volt_kp, i16_volt_ki, ...);
+
+    /* 2. 写入电压环 config（含电流环 config） */
+    p_ctrl->inter.volt_ctrl.config.curr_cfg.pi_cfg.i16_kp = i16_curr_kp;
+    p_ctrl->inter.volt_ctrl.config.curr_cfg.pi_cfg.i16_ki = i16_curr_ki;
+    p_ctrl->inter.volt_ctrl.config.pi_cfg.i16_kp = i16_volt_kp;
+    p_ctrl->inter.volt_ctrl.config.pi_cfg.i16_ki = i16_volt_ki;
+
+    /* 3. 同步 config 到内嵌模块的 inter */
+    p_ctrl->inter.volt_ctrl.inter.curr_ctrl.config =
+        p_ctrl->inter.volt_ctrl.config.curr_cfg;
+    p_ctrl->inter.volt_ctrl.inter.curr_ctrl.inter.pi.config =
+        p_ctrl->inter.volt_ctrl.config.curr_cfg.pi_cfg;
+    p_ctrl->inter.volt_ctrl.inter.pi.config =
+        p_ctrl->inter.volt_ctrl.config.pi_cfg;
+}
+```
+
+#### 规则总结
+
+| 规则 | 说明 |
+|------|------|
+| 嵌套位置 | 低层模块放在高层 inter 中，不放在 input/output |
+| Init 顺序 | 高层 Init 调用低层 Init（自底向上清零） |
+| Run 顺序 | 高层 Run 调用低层 Run（自顶向下执行） |
+| config 同步 | UpdateParam 中自顶向下逐层复制 config |
+| Run 中不同步 | config 在 UpdateParam 中已同步，Run 中直接使用 |
+| 输入透传 | 高层 Run 将自身 input 透传到低层 input |
+| 输出收集 | 高层 Run 从低层 output 收集到自身 output |
+
 ---
 
 ## 3. 编码规范
