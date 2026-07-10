@@ -12,6 +12,43 @@
 
 #include "buckboost_types.h"
 
+/* PI_PU 输入 */
+typedef struct {
+    int16_t i16_ref;        /* 参考值（Q12 标幺） */
+    int16_t i16_fdb;        /* 反馈值（Q12 标幺） */
+} PI_PU_INPUT_T;
+
+/* PI_PU 中间状态 */
+typedef struct {
+    int16_t i16_e;          /* 误差 = ref - fdb */
+    int16_t i16_up;         /* 比例项 = kp * e */
+    int16_t i16_ui;         /* 积分项（跨周期保持） */
+    int16_t i16_uprsat;     /* 饱和前输出 = up + ui */
+    int16_t i16_saterr;     /* 饱和误差 = out - uprsat */
+} PI_PU_INTER_T;
+
+/* PI_PU 输出 */
+typedef struct {
+    int16_t i16_out;        /* 饱和后输出（Q12 标幺） */
+} PI_PU_OUTPUT_T;
+
+/* PI_PU 配置 */
+typedef struct {
+    int16_t i16_kp;         /* 比例增益（Q12） */
+    int16_t i16_ki;         /* 积分增益 = Ki*ts（Q12） */
+    int16_t i16_kc;         /* 抗饱和增益（Q12） */
+    int16_t i16_out_max;    /* 输出上限（Q12） */
+    int16_t i16_out_min;    /* 输出下限（Q12） */
+} PI_PU_CONFIG_T;
+
+/* PI_PU 对象 */
+typedef struct {
+    PI_PU_INPUT_T  input;
+    PI_PU_INTER_T  inter;
+    PI_PU_OUTPUT_T output;
+    PI_PU_CONFIG_T config;
+} PI_PU_T;
+
 void Pi_Pu_Init(PI_PU_T *p_pi);
 void Pi_Pu_Calc(PI_PU_T *p_pi);
 
