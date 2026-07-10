@@ -26,6 +26,7 @@ typedef struct {
     int16_t i16_iref_prev;      /* 上一周期 iref（Q12） */
     int16_t i16_dIref;          /* 微分项 = iref - iref_prev（Q12） */
     int16_t i16_vpwm_pu;        /* PWM 电压指令（Q12 标幺） */
+    uint8_t ui8_first_run;      /* 首周期标志：1=首次运行，跳过 dIref 前馈 */
 } BUCKBOOST_CURR_CTRL_INTER_T;
 
 /* 电流环输出 */

@@ -20,8 +20,10 @@
 #define Q12_SCALE   (1 << Q12_SHIFT)             /* 4096 */
 #define Q12_ONE     ((int16_t)Q12_SCALE)         /* 1.0 的 Q12 表示 */
 
-/* 浮点 → Q12（仅配置期使用，运行时不调用） */
-#define FLOAT_TO_Q12(x)  ((int16_t)((x) * Q12_SCALE + 0.5f))
+/* 浮点 → Q12（仅配置期使用，运行时不调用；正负数双向四舍五入） */
+#define FLOAT_TO_Q12(x)  ((int16_t)((x) >= 0 \
+    ? ((x) * Q12_SCALE + 0.5f) \
+    : ((x) * Q12_SCALE - 0.5f)))
 
 /* Q12 乘法：(a * b) >> 12，结果仍为 Q12 */
 #define Q12_MUL(a, b)    ((int16_t)(((int32_t)(a) * (int32_t)(b)) >> Q12_SHIFT))

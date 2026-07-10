@@ -8,8 +8,6 @@
  * 输出给谁用：应用层读取占空比，交给 PWM 硬件。
  */
 #include "buckboost_ctrl.h"
-#include "volt_ctrl.h"
-#include "pi_pu.h"
 
 void BuckBoost_Ctrl_Init(BUCKBOOST_CTRL_T *p_ctrl)
 {
@@ -31,11 +29,11 @@ void BuckBoost_Ctrl_Init(BUCKBOOST_CTRL_T *p_ctrl)
     p_ctrl->output.ui16_vin_fault = 0;
 
     /* config 默认值 */
-    p_ctrl->config.L_H       = 0.0f;
-    p_ctrl->config.C_F       = 0.0f;
-    p_ctrl->config.ts_s      = 0.0f;
-    p_ctrl->config.vbase     = 0.0f;
-    p_ctrl->config.ibase     = 0.0f;
+    p_ctrl->config.L_H       = 50e-6f;
+    p_ctrl->config.C_F       = 50e-6f;
+    p_ctrl->config.ts_s      = 1/(20e3)f;
+    p_ctrl->config.vbase     = 50.0f;
+    p_ctrl->config.ibase     = 50.0f;
     p_ctrl->config.PM_deg    = 60.0f;
     p_ctrl->config.i16_kc    = FLOAT_TO_Q12(0.1f);
     p_ctrl->config.i16_vout_max   = Q12_ONE;
@@ -58,16 +56,20 @@ void BuckBoost_Ctrl_UpdateParam(BUCKBOOST_CTRL_T *p_ctrl)
         return;
     }
 
+    /* 参数有效性统一校验：任一关键参数无效则跳过计算，保持上一次有效值 */
+    if(p_ctrl->config.ts_s <= 0.0f || p_ctrl->config.vbase <= 0.0f ||
+       p_ctrl->config.ibase <= 0.0f) {
+        return;
+    }
+
     /* 计算标幺电感：L_pu = L / Lbase, Lbase = Vbase * Ts / Ibase */
-    if(p_ctrl->config.vbase > 0.0f && p_ctrl->config.ibase > 0.0f) {
+    {
         float lbase = LBASE_PHYS(p_ctrl->config.vbase, p_ctrl->config.ts_s, p_ctrl->config.ibase);
         i16_l_pu = FLOAT_TO_Q12(p_ctrl->config.L_H / lbase);
-    } else {
-        i16_l_pu = 0;
     }
 
     /* 自动计算电流环 PI 参数 */
-    if(p_ctrl->config.L_H > 0.0f && p_ctrl->config.ts_s > 0.0f) {
+    if(p_ctrl->config.L_H > 0.0f) {
         BUCK_CURR_PI_CALC(
             i16_curr_kp, i16_curr_ki,
             p_ctrl->config.L_H, p_ctrl->config.ts_s, p_ctrl->config.PM_deg,
@@ -79,7 +81,7 @@ void BuckBoost_Ctrl_UpdateParam(BUCKBOOST_CTRL_T *p_ctrl)
     }
 
     /* 自动计算电压环 PI 参数 */
-    if(p_ctrl->config.C_F > 0.0f && p_ctrl->config.ts_s > 0.0f) {
+    if(p_ctrl->config.C_F > 0.0f) {
         VOLT_PI_CALC(
             i16_volt_kp, i16_volt_ki,
             p_ctrl->config.C_F, p_ctrl->config.ts_s, p_ctrl->config.PM_deg,

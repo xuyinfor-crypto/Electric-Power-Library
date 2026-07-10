@@ -8,7 +8,6 @@
  * 输出给谁用：电压环读取占空比和故障标志。
  */
 #include "buckboost_curr_ctrl.h"
-#include "pi_pu.h"
 
 void BuckBoost_Curr_Ctrl_Init(BUCKBOOST_CURR_CTRL_T *p_curr_ctrl)
 {
@@ -25,6 +24,7 @@ void BuckBoost_Curr_Ctrl_Init(BUCKBOOST_CURR_CTRL_T *p_curr_ctrl)
     p_curr_ctrl->inter.i16_iref_prev = 0;
     p_curr_ctrl->inter.i16_dIref     = 0;
     p_curr_ctrl->inter.i16_vpwm_pu   = 0;
+    p_curr_ctrl->inter.ui8_first_run = 1;
 
     p_curr_ctrl->output.ui16_duty      = 0;
     p_curr_ctrl->output.i16_vpwm_pu    = 0;
@@ -45,7 +45,7 @@ void BuckBoost_Curr_Ctrl_Init(BUCKBOOST_CURR_CTRL_T *p_curr_ctrl)
 
 void BuckBoost_Curr_Ctrl_Run(BUCKBOOST_CURR_CTRL_T *p_curr_ctrl)
 {
-    int16_t i16_vpwm;
+    int32_t i32_vpwm;
     int32_t i32_duty_q12;
 
     if(p_curr_ctrl == 0) {
@@ -60,32 +60,38 @@ void BuckBoost_Curr_Ctrl_Run(BUCKBOOST_CURR_CTRL_T *p_curr_ctrl)
     Pi_Pu_Calc(&p_curr_ctrl->inter.pi);
 
     /* 3. 计算 dIref = iref[k] - iref[k-1] */
-    p_curr_ctrl->inter.i16_dIref = p_curr_ctrl->input.i16_iref_pu
-                                 - p_curr_ctrl->inter.i16_iref_prev;
+    /* 首周期跳过微分前馈，避免 iref_prev=0 产生脉冲 */
+    if(p_curr_ctrl->inter.ui8_first_run) {
+        p_curr_ctrl->inter.i16_dIref = 0;
+        p_curr_ctrl->inter.ui8_first_run = 0;
+    } else {
+        p_curr_ctrl->inter.i16_dIref = p_curr_ctrl->input.i16_iref_pu
+                                     - p_curr_ctrl->inter.i16_iref_prev;
+    }
 
     /* 4. 保存 iref_prev */
     p_curr_ctrl->inter.i16_iref_prev = p_curr_ctrl->input.i16_iref_pu;
 
-    /* 5. 计算 Vpwm = PI_out + Vo + L_pu * dIref */
-    i16_vpwm = p_curr_ctrl->inter.pi.output.i16_out
-             + p_curr_ctrl->input.i16_vo_pu
-             + Q12_MUL(p_curr_ctrl->config.i16_l_pu, p_curr_ctrl->inter.i16_dIref);
+    /* 5. 计算 Vpwm = PI_out + Vo + L_pu * dIref（int32_t 防溢出） */
+    i32_vpwm = (int32_t)p_curr_ctrl->inter.pi.output.i16_out
+             + (int32_t)p_curr_ctrl->input.i16_vo_pu
+             + (int32_t)Q12_MUL(p_curr_ctrl->config.i16_l_pu, p_curr_ctrl->inter.i16_dIref);
 
     /* 6. 限幅 Vpwm */
-    i16_vpwm = DN_LMT(i16_vpwm, p_curr_ctrl->config.i16_vout_min);
-    i16_vpwm = UP_LMT(i16_vpwm, p_curr_ctrl->config.i16_vout_max);
-    p_curr_ctrl->inter.i16_vpwm_pu = i16_vpwm;
+    i32_vpwm = DN_LMT(i32_vpwm, (int32_t)p_curr_ctrl->config.i16_vout_min);
+    i32_vpwm = UP_LMT(i32_vpwm, (int32_t)p_curr_ctrl->config.i16_vout_max);
+    p_curr_ctrl->inter.i16_vpwm_pu = (int16_t)i32_vpwm;
 
     /* 7. Vin 除零保护 */
     if(p_curr_ctrl->input.i16_vin_pu < VIN_MIN_Q12) {
         p_curr_ctrl->output.ui16_duty      = 0;
-        p_curr_ctrl->output.i16_vpwm_pu    = i16_vpwm;
+        p_curr_ctrl->output.i16_vpwm_pu    = (int16_t)i32_vpwm;
         p_curr_ctrl->output.ui16_vin_fault = 1;
         return;
     }
 
     /* 8. 计算占空比：Duty = Vpwm / Vin（Q12 除法） */
-    i32_duty_q12 = ((int32_t)i16_vpwm << Q12_SHIFT) / p_curr_ctrl->input.i16_vin_pu;
+    i32_duty_q12 = (i32_vpwm << Q12_SHIFT) / p_curr_ctrl->input.i16_vin_pu;
 
     /* 9. 限幅占空比 */
     i32_duty_q12 = DN_LMT(i32_duty_q12, (int32_t)p_curr_ctrl->config.ui16_duty_min);
@@ -93,6 +99,6 @@ void BuckBoost_Curr_Ctrl_Run(BUCKBOOST_CURR_CTRL_T *p_curr_ctrl)
 
     /* 10. 输出 */
     p_curr_ctrl->output.ui16_duty      = (uint16_t)i32_duty_q12;
-    p_curr_ctrl->output.i16_vpwm_pu    = i16_vpwm;
+    p_curr_ctrl->output.i16_vpwm_pu    = (int16_t)i32_vpwm;
     p_curr_ctrl->output.ui16_vin_fault = 0;
 }
